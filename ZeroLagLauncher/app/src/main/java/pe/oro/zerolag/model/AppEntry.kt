@@ -12,5 +12,7 @@ data class SplitPair(
     val app1Pkg: String,
     val app1Label: String,
     val app2Pkg: String,
-    val app2Label: String
+    val app2Label: String,
+    val app1Act: String = "",
+    val app2Act: String = ""
 )
