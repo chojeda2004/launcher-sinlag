@@ -1,5 +1,6 @@
 package pe.oro.zerolag
 
+import android.app.role.RoleManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -17,6 +18,7 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
+import android.widget.CompoundButton
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -25,6 +27,7 @@ import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
@@ -37,6 +40,8 @@ import pe.oro.zerolag.model.AppEntry
 import pe.oro.zerolag.model.SplitPair
 import pe.oro.zerolag.service.ZeroLagAccessibilityService
 import pe.oro.zerolag.ui.AppGridAdapter
+import pe.oro.zerolag.util.AnimationTuner
+import pe.oro.zerolag.util.SubZeroVolume
 import pe.oro.zerolag.util.SystemOptimizer
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -84,9 +89,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var containerVolumeChannels: LinearLayout
     private lateinit var tvRamStats: TextView
     private lateinit var progressRam: ProgressBar
+    private var tvFluidezStatus: TextView? = null
 
     private var selectedSplitApp1: AppEntry? = null
     private var selectedSplitApp2: AppEntry? = null
+
+    // Diálogo oficial del sistema para elegir launcher predeterminado (Android 10+)
+    private val roleLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { refreshPermissionStatus() }
 
     private data class VolumeRowRef(
         val streamType: Int,
@@ -193,11 +204,9 @@ class MainActivity : AppCompatActivity() {
                 val dx = e2.x - e1.x
                 if (abs(dy) > abs(dx) && abs(dy) > 120 && abs(velocityY) > 200) {
                     if (dy < 0) {
-                        // Deslizar arriba -> Cajón de apps estilo Nova
                         showScreen(Screen.DRAWER)
                         return true
                     } else {
-                        // Deslizar abajo -> Notificaciones
                         ZeroLagAccessibilityService.instance?.expandNotifications()
                         return true
                     }
@@ -220,6 +229,7 @@ class MainActivity : AppCompatActivity() {
                 refreshVolumeControls()
                 refreshRamStats()
                 renderSavedPairs()
+                updateFluidezStatus()
             }
             Screen.DRAWER -> Unit
         }
@@ -251,8 +261,10 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        findViewById<View>(R.id.btnQuickRamBoost).setOnClickListener {
-            runRamOptimization()
+        // Antes "Limpiar RAM" (placebo). Ahora: fluidez real del sistema.
+        findViewById<TextView>(R.id.btnQuickRamBoost).apply {
+            text = "Fluidez 0.5x"
+            setOnClickListener { applyFluidez(0.5f) }
         }
 
         desktopAdapter = AppGridAdapter(
@@ -370,7 +382,6 @@ class MainActivity : AppCompatActivity() {
 
         left.forEach { addDockApp(it) }
 
-        // Botón central del Cajón de Apps (estilo Nova Launcher)
         val appsBtn = TextView(this).apply {
             layoutParams = LinearLayout.LayoutParams(0, (44 * density).toInt(), 1f).apply {
                 gravity = Gravity.CENTER
@@ -439,7 +450,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     // =========================================================================
-    // CENTRO DE CONTROL CAMINO A
+    // CENTRO DE CONTROL
     // =========================================================================
     private fun setupControlCenter() {
         findViewById<View>(R.id.btnGrantOverlay).setOnClickListener {
@@ -451,6 +462,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<View>(R.id.btnGrantAccessibility).setOnClickListener {
+            Toast.makeText(
+                this,
+                "Si el interruptor sale gris: Apps > ZeroLag > menú ⋮ > Permitir ajustes restringidos",
+                Toast.LENGTH_LONG
+            ).show()
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
 
@@ -506,25 +522,155 @@ class MainActivity : AppCompatActivity() {
         }
 
         setupVolumeChannels()
+        setupUltraLowRow()
 
-        findViewById<View>(R.id.btnRunBoost).setOnClickListener { runRamOptimization() }
+        // Antes "OPTIMIZAR MEMORIA AHORA" (placebo). Ahora: fluidez real.
+        findViewById<TextView>(R.id.btnRunBoost).apply {
+            text = "ACTIVAR FLUIDEZ 0.5x"
+            setOnClickListener { applyFluidez(0.5f) }
+        }
+        setupFluidezSection()
+
         findViewById<View>(R.id.btnOpenDevOptions).setOnClickListener {
-            try {
-                startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
-            } catch (_: Exception) {
-                startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS))
-            }
+            openDevOptions()
         }
         findViewById<View>(R.id.btnSetDefaultHome).setOnClickListener {
-            try {
-                startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
-            } catch (_: Exception) {
-                startActivity(Intent(Intent.ACTION_MAIN).apply {
-                    addCategory(Intent.CATEGORY_HOME)
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                })
+            requestDefaultHome()
+        }
+    }
+
+    // ---- Launcher predeterminado con diálogo oficial (RoleManager) ----
+    private fun requestDefaultHome() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val rm = getSystemService(RoleManager::class.java)
+            if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_HOME)) {
+                if (rm.isRoleHeld(RoleManager.ROLE_HOME)) {
+                    Toast.makeText(this, "ZeroLag ya es tu launcher predeterminado ✓", Toast.LENGTH_SHORT).show()
+                    return
+                }
+                roleLauncher.launch(rm.createRequestRoleIntent(RoleManager.ROLE_HOME))
+                return
             }
         }
+        try {
+            startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+        } catch (_: Exception) {
+            startActivity(Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_HOME)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            })
+        }
+    }
+
+    private fun isDefaultHome(): Boolean {
+        val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        @Suppress("DEPRECATION")
+        val resolved = packageManager.resolveActivity(homeIntent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+        return resolved?.activityInfo?.packageName == packageName
+    }
+
+    // ---- Fluidez del sistema (animaciones 0x / 0.5x / 1x) ----
+    private fun setupFluidezSection() {
+        val card = findViewById<View>(R.id.btnRunBoost).parent as? LinearLayout ?: return
+        val insertIndex = card.indexOfChild(findViewById(R.id.btnRunBoost)) + 1
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+        }
+        row.addView(makeFluidezChip("0x Instantáneo", 0f, 0))
+        row.addView(makeFluidezChip("0.5x Rápido", 0.5f, dp(8)))
+        row.addView(makeFluidezChip("1x Normal", 1f, dp(8)))
+        card.addView(row, insertIndex)
+
+        val status = TextView(this).apply {
+            textSize = 11f
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(6) }
+        }
+        card.addView(status, insertIndex + 1)
+        tvFluidezStatus = status
+        updateFluidezStatus()
+    }
+
+    private fun makeFluidezChip(label: String, scale: Float, marginStart: Int): TextView {
+        return TextView(this).apply {
+            text = label
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
+            setBackgroundResource(R.drawable.bg_chip)
+            setPadding(dp(8), dp(10), dp(8), dp(10))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                this.marginStart = marginStart
+            }
+            setOnClickListener { applyFluidez(scale) }
+        }
+    }
+
+    private fun applyFluidez(scale: Float) {
+        if (AnimationTuner.applyScale(this, scale)) {
+            Toast.makeText(this, "Animaciones del sistema a ${scale}x ✓ Efecto inmediato", Toast.LENGTH_SHORT).show()
+            updateFluidezStatus()
+        } else {
+            Toast.makeText(
+                this,
+                "Falta el permiso ADB (1 sola vez desde PC):\n${AnimationTuner.ADB_GRANT_COMMAND}\nMientras tanto, hazlo manual en Opciones de Desarrollador",
+                Toast.LENGTH_LONG
+            ).show()
+            openDevOptions()
+        }
+    }
+
+    private fun updateFluidezStatus() {
+        val scale = AnimationTuner.currentScale(this)
+        tvFluidezStatus?.text = "Animaciones del sistema: ${scale}x · Si los botones fallan, concede 1 vez por ADB: ${AnimationTuner.ADB_GRANT_COMMAND}"
+    }
+
+    private fun openDevOptions() {
+        try {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+        } catch (_: Exception) {
+            startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS))
+        }
+    }
+
+    // ---- Volumen ultra-bajo (más bajo que el mínimo del sistema) ----
+    private fun setupUltraLowRow() {
+        val switch = SwitchCompat(this).apply {
+            text = "Ultra-bajo: bajar MÁS que el mínimo del sistema"
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
+            setPadding(0, dp(4), 0, dp(10))
+            isChecked = SubZeroVolume.isActive
+        }
+        val listener = object : CompoundButton.OnCheckedChangeListener {
+            override fun onCheckedChanged(btn: CompoundButton, checked: Boolean) {
+                if (checked) {
+                    val ok = SubZeroVolume.enable()
+                    prefs.isUltraLowEnabled = ok
+                    if (!ok) {
+                        btn.setOnCheckedChangeListener(null)
+                        btn.isChecked = false
+                        btn.setOnCheckedChangeListener(this)
+                        Toast.makeText(this@MainActivity, "Tu ROM bloquea el atenuador global de audio", Toast.LENGTH_LONG).show()
+                    } else {
+                        Toast.makeText(this@MainActivity, "Ultra-bajo ACTIVO: con volumen en 1 sonará mucho más bajo", Toast.LENGTH_LONG).show()
+                    }
+                } else {
+                    SubZeroVolume.disable()
+                    prefs.isUltraLowEnabled = false
+                }
+            }
+        }
+        switch.setOnCheckedChangeListener(listener)
+        containerVolumeChannels.addView(switch, 0)
     }
 
     private fun launchPairInSplit(pkg1: String, pkg2: String) {
@@ -644,21 +790,12 @@ class MainActivity : AppCompatActivity() {
     private fun refreshPermissionStatus() {
         val overlayOk = Settings.canDrawOverlays(this)
         val accOk = ZeroLagAccessibilityService.isRunning()
+        val homeOk = isDefaultHome()
         tvPermStatus.text = buildString {
+            appendLine(if (homeOk) "✓ Launcher predeterminado: ACTIVO" else "✗ Launcher predeterminado: Pendiente (botón verde abajo)")
             appendLine(if (overlayOk) "✓ Superposición (Barra de volumen flotante): ACTIVA" else "✗ Superposición: Pendiente (toca botón 1)")
             append(if (accOk) "✓ Accesibilidad (Dividir 1-toque + Teclas volumen): ACTIVA" else "✗ Accesibilidad: Pendiente (toca botón 2)")
         }
-    }
-
-    private fun runRamOptimization() {
-        val before = SystemOptimizer.getRamSnapshot(this)
-        iconCache.clear()
-        val cleaned = SystemOptimizer.runSafeBoost(this, allApps.map { it.packageName })
-        val after = SystemOptimizer.getRamSnapshot(this)
-        val freed = (after.availableMb - before.availableMb).coerceAtLeast(0L)
-        Toast.makeText(this, "Turbo listo: $cleaned apps revisadas · +${freed} MB libres", Toast.LENGTH_SHORT).show()
-        refreshDesktopStatus()
-        refreshRamStats()
     }
 
     private fun refreshRamStats() {
@@ -690,4 +827,6 @@ class MainActivity : AppCompatActivity() {
         val volFilter = IntentFilter("android.media.VOLUME_CHANGED_ACTION")
         ContextCompat.registerReceiver(this, systemReceiver, volFilter, ContextCompat.RECEIVER_EXPORTED)
     }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 }
