@@ -1,8 +1,10 @@
 package pe.oro.zerolag.service
 
 import android.accessibilityservice.AccessibilityService
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Rect
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
@@ -36,7 +38,6 @@ class ZeroLagAccessibilityService : AccessibilityService() {
     private var pendingSplitIntent2: Intent? = null
     private var stageRunnable: Runnable? = null
 
-    // Detección de DoubleApp de ZTE: si aparece, esperamos selección y re-lanzamos app 2
     @Volatile
     private var doubleAppDetected = false
 
@@ -65,7 +66,6 @@ class ZeroLagAccessibilityService : AccessibilityService() {
         } else if (doubleAppDetected && pkg != DOUBLE_APP_PKG && pkg != "com.android.systemui"
             && pkg != packageName && pkg != "android"
         ) {
-            // El usuario seleccionó una versión y se abrió una app real
             Log.i(TAG, "Selección completada en DoubleApp, re-lanzando app 2 con split")
             doubleAppDetected = false
             val intent2 = pendingSplitIntent2
@@ -89,7 +89,7 @@ class ZeroLagAccessibilityService : AccessibilityService() {
         }
 
         if (pkg == pendingSplitPkg1 && !doubleAppDetected) {
-            attemptSplitNow()
+            postStage({ adjacentLaunch() }, 350L)
         }
 
         if (prefs.isBankAutoHideEnabled && SystemOptimizer.isLikelyBankingApp(pkg)) {
@@ -180,7 +180,7 @@ class ZeroLagAccessibilityService : AccessibilityService() {
         return if (act.isNotBlank()) {
             Intent(Intent.ACTION_MAIN)
                 .addCategory(Intent.CATEGORY_LAUNCHER)
-                .setComponent(android.content.ComponentName(pkg, act))
+                .setComponent(ComponentName(pkg, act))
         } else {
             packageManager.getLaunchIntentForPackage(pkg)
         }
@@ -191,7 +191,6 @@ class ZeroLagAccessibilityService : AccessibilityService() {
         Log.i(TAG, "Etapa 1 chequeo #$attempt: fg=$fg (espero $pendingSplitPkg1)")
         when {
             fg == DOUBLE_APP_PKG -> {
-                // ZTE interceptó: esperar selección (manejado en onAccessibilityEvent)
                 Log.i(TAG, "DoubleApp activo, esperando selección del usuario")
             }
             fg == pendingSplitPkg1 -> {
@@ -231,7 +230,7 @@ class ZeroLagAccessibilityService : AccessibilityService() {
         if (performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)) {
             postStage({ launchAdjacentFinal() }, 500L)
         } else {
-            val opened = performGlobalAction(GLOBAL_ACTION_RECENTS)
+            performGlobalAction(GLOBAL_ACTION_RECENTS)
             postStage({ automateSplitFromRecents(0) }, 900L)
         }
     }
@@ -275,7 +274,7 @@ class ZeroLagAccessibilityService : AccessibilityService() {
     }
 
     private fun dumpTree(root: AccessibilityNodeInfo) {
-        val bounds = android.graphics.Rect()
+        val bounds = Rect()
         val stack = ArrayDeque<AccessibilityNodeInfo>()
         stack.addLast(root)
         var count = 0
@@ -289,7 +288,7 @@ class ZeroLagAccessibilityService : AccessibilityService() {
     }
 
     private fun clickFirstCard(root: AccessibilityNodeInfo): Boolean {
-        val bounds = android.graphics.Rect()
+        val bounds = Rect()
         val stack = ArrayDeque<AccessibilityNodeInfo>()
         stack.addLast(root)
         while (stack.isNotEmpty()) {
