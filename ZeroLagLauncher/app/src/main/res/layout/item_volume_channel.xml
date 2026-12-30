@@ -2,10 +2,8 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="10dp"
-    android:background="@drawable/bg_chip"
-    android:orientation="vertical"
-    android:padding="10dp">
+    android:layout_marginTop="10dp"
+    android:orientation="vertical">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -17,33 +15,27 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="Multimedia"
             android:textColor="@color/text_primary"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:textSize="13sp" />
 
         <TextView
             android:id="@+id/tvChannelValue"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="1 / 15"
-            android:textColor="@color/accent_cyan"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp" />
     </LinearLayout>
 
     <SeekBar
         android:id="@+id/seekChannel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:progressTint="@color/accent_cyan"
-        android:thumbTint="@color/accent_cyan" />
+        android:layout_marginTop="4dp" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
+        android:layout_marginTop="6dp"
         android:orientation="horizontal">
 
         <TextView
@@ -51,13 +43,12 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:background="@drawable/bg_card"
+            android:background="@drawable/bg_chip"
             android:gravity="center"
-            android:paddingVertical="5dp"
+            android:padding="8dp"
             android:text="0"
-            android:textColor="@color/accent_red"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            android:textColor="@color/text_primary"
+            android:textSize="12sp" />
 
         <TextView
             android:id="@+id/btnChMin"
@@ -65,13 +56,12 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
             android:layout_weight="1"
-            android:background="@drawable/bg_chip_accent"
+            android:background="@drawable/bg_chip"
             android:gravity="center"
-            android:paddingVertical="5dp"
-            android:text="Mín (1)"
-            android:textColor="@color/accent_cyan"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            android:padding="8dp"
+            android:text="Mín"
+            android:textColor="@color/text_primary"
+            android:textSize="12sp" />
 
         <TextView
             android:id="@+id/btnChMinus"
@@ -79,13 +69,12 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
             android:layout_weight="1"
-            android:background="@drawable/bg_card"
+            android:background="@drawable/bg_chip"
             android:gravity="center"
-            android:paddingVertical="5dp"
-            android:text="-1"
+            android:padding="8dp"
+            android:text="−"
             android:textColor="@color/text_primary"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            android:textSize="14sp" />
 
         <TextView
             android:id="@+id/btnChPlus"
@@ -93,12 +82,11 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
             android:layout_weight="1"
-            android:background="@drawable/bg_card"
+            android:background="@drawable/bg_chip"
             android:gravity="center"
-            android:paddingVertical="5dp"
-            android:text="+1"
+            android:padding="8dp"
+            android:text="+"
             android:textColor="@color/text_primary"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            android:textSize="14sp" />
     </LinearLayout>
 </LinearLayout>
