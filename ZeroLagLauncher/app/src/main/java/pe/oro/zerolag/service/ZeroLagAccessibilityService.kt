@@ -28,7 +28,6 @@ class ZeroLagAccessibilityService : AccessibilityService() {
     private var pendingSplitPkg1: String? = null
     private var pendingSplitIntent2: Intent? = null
     private val splitFallbackRunnable = Runnable {
-        // Si la app 1 ya estaba al frente y no llegó evento, intentamos igual.
         if (pendingSplitPkg1 != null) attemptSplitNow()
     }
 
@@ -112,7 +111,13 @@ class ZeroLagAccessibilityService : AccessibilityService() {
     fun triggerSplitScreen(): Boolean {
         val ok = performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
         if (!ok) {
-            Toast.makeText(this, "Tu sistema no permitió dividir pantalla aquí", Toast.LENGTH_SHORT).show()
+            // Respaldo: MyOS rechazó el split directo -> abrir Recientes
+            performGlobalAction(GLOBAL_ACTION_RECENTS)
+            Toast.makeText(
+                this,
+                "MyOS bloqueó el split directo. En Recientes: toca el ícono de la app → Pantalla dividida",
+                Toast.LENGTH_LONG
+            ).show()
         }
         return ok
     }
@@ -148,7 +153,12 @@ class ZeroLagAccessibilityService : AccessibilityService() {
         clearPendingSplit()
         val ok = performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
         if (!ok) {
-            Toast.makeText(this, "Tu sistema no permitió dividir pantalla", Toast.LENGTH_SHORT).show()
+            performGlobalAction(GLOBAL_ACTION_RECENTS)
+            Toast.makeText(
+                this,
+                "MyOS bloqueó el split directo: en Recientes toca el ícono de la app → Pantalla dividida",
+                Toast.LENGTH_LONG
+            ).show()
             return
         }
         // Pequeña espera a que el sistema entre en modo dividido, luego app 2 al lado
