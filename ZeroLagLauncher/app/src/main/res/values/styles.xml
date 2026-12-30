@@ -4,7 +4,7 @@
         <item name="android:windowShowWallpaper">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">#99090C10</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="colorPrimary">@color/accent_cyan</item>
         <item name="colorAccent">@color/accent_cyan</item>
         <item name="android:textColorPrimary">@color/text_primary</item>
