@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ZeroLag</string>
+    <string name="search_hint">Buscar app...</string>
+    <string name="accessibility_service_label">ZeroLag Control Total</string>
+    <string name="accessibility_service_desc">Permite activar Pantalla Dividida con 1 toque, reemplazar la barra de volumen por una de precisión y ocultar superposiciones automáticamente al abrir apps bancarias. No lee texto ni contraseñas.</string>
+</resources>
