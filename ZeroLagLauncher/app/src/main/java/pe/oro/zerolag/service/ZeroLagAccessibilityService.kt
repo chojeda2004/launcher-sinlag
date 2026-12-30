@@ -38,8 +38,12 @@ class ZeroLagAccessibilityService : AccessibilityService() {
     private var pendingSplitIntent2: Intent? = null
     private var stageRunnable: Runnable? = null
 
+    // 0 = inactivo, 1 = esperando App 1, 2 = lanzando App 2
     @Volatile
-    private var doubleAppDetected = false
+    private var splitStage = 0
+
+    @Volatile
+    private var waitingDoubleApp = false
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -57,39 +61,26 @@ class ZeroLagAccessibilityService : AccessibilityService() {
         val cls = event.className?.toString().orEmpty()
         lastForegroundPkg = pkg
 
-        // Detección del DoubleAppResolverActivity de ZTE
-        if (pkg == DOUBLE_APP_PKG && cls.contains("DoubleAppResolverActivity")) {
-            if (!doubleAppDetected && pendingSplitIntent2 != null) {
-                Log.i(TAG, "DoubleApp de ZTE detectado: esperando selección del usuario")
-                doubleAppDetected = true
+        // Manejo del selector de Apps Clonadas de ZTE (DoubleApp)
+        if (pkg == DOUBLE_APP_PKG || cls.contains("DoubleAppResolverActivity")) {
+            if (splitStage > 0) {
+                waitingDoubleApp = true
+                cancelStageTimer() // Pausa el temporizador mientras eliges qué copia abrir
+                Log.i(TAG, "DoubleApp detectado en etapa $splitStage: esperando elección del usuario")
             }
-        } else if (doubleAppDetected && pkg != DOUBLE_APP_PKG && pkg != "com.android.systemui"
-            && pkg != packageName && pkg != "android"
-        ) {
-            Log.i(TAG, "Selección completada en DoubleApp, re-lanzando app 2 con split")
-            doubleAppDetected = false
-            val intent2 = pendingSplitIntent2
-            if (intent2 != null) {
-                pendingSplitIntent2 = null
-                pendingSplitPkg1 = null
-                mainHandler.postDelayed({
-                    try {
-                        intent2.addFlags(
-                            Intent.FLAG_ACTIVITY_NEW_TASK or
-                                Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or
-                                Intent.FLAG_ACTIVITY_MULTIPLE_TASK
-                        )
-                        startActivity(intent2)
-                        toast("Segunda app lanzada al lado ✓")
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Re-lanzamiento de app 2 falló", e)
-                    }
-                }, 600L)
+        } else if (waitingDoubleApp && pkg != "com.android.systemui" && pkg != packageName && pkg != "android") {
+            waitingDoubleApp = false
+            if (splitStage == 1) {
+                // Elegiste la App 1 (ej. WhatsApp clonado): ahora entramos a split y lanzamos App 2
+                Log.i(TAG, "App 1 elegida ($pkg), entrando a pantalla dividida")
+                postStage({ enterSplitAndLaunchSecond() }, 550L)
+            } else if (splitStage == 2) {
+                // Elegiste la App 2: ya se está abriendo en la segunda mitad, NO la relanzamos
+                Log.i(TAG, "App 2 elegida ($pkg), finalizando split")
+                clearPendingSplit()
             }
-        }
-
-        if (pkg == pendingSplitPkg1 && !doubleAppDetected) {
-            postStage({ adjacentLaunch() }, 350L)
+        } else if (splitStage == 1 && !waitingDoubleApp && pkg == pendingSplitPkg1) {
+            postStage({ enterSplitAndLaunchSecond() }, 400L)
         }
 
         if (prefs.isBankAutoHideEnabled && SystemOptimizer.isLikelyBankingApp(pkg)) {
@@ -159,16 +150,16 @@ class ZeroLagAccessibilityService : AccessibilityService() {
         intent1.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         intent2.addFlags(
             Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
-                Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT
+            Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
+            Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT
         )
         try {
             clearPendingSplit()
             pendingSplitPkg1 = pkg1
             pendingSplitIntent2 = intent2
+            splitStage = 1
             startActivity(intent1)
-            Log.i(TAG, "Etapa 1: abriendo $pkg1/$act1")
-            postStage({ waitForeground(0) }, 250L)
+            postStage({ waitForeground(0) }, 300L)
         } catch (e: Exception) {
             Log.e(TAG, "Etapa 1 falló", e)
             clearPendingSplit()
@@ -187,76 +178,83 @@ class ZeroLagAccessibilityService : AccessibilityService() {
     }
 
     private fun waitForeground(attempt: Int) {
+        if (waitingDoubleApp || splitStage != 1) return
         val fg = lastForegroundPkg
-        Log.i(TAG, "Etapa 1 chequeo #$attempt: fg=$fg (espero $pendingSplitPkg1)")
         when {
             fg == DOUBLE_APP_PKG -> {
-                Log.i(TAG, "DoubleApp activo, esperando selección del usuario")
+                waitingDoubleApp = true
+                cancelStageTimer()
             }
-            fg == pendingSplitPkg1 -> {
-                if (!doubleAppDetected) postStage({ adjacentLaunch() }, 350L)
-            }
+            fg == pendingSplitPkg1 -> enterSplitAndLaunchSecond()
             attempt < 10 -> postStage({ waitForeground(attempt + 1) }, 250L)
-            else -> adjacentLaunch()
+            else -> enterSplitAndLaunchSecond()
         }
     }
 
-    private fun adjacentLaunch() {
-        val intent2 = pendingSplitIntent2 ?: return
+    private fun enterSplitAndLaunchSecond() {
+        if (waitingDoubleApp || pendingSplitIntent2 == null) return
+        splitStage = 2
         val before = countAppWindows()
-        Log.i(TAG, "Etapa 2: lanzamiento adyacente (ventanas antes: $before)")
-        try { startActivity(intent2) } catch (e: Exception) { Log.e(TAG, "Etapa 2 falló", e) }
-        postStage({ verifySplit(before, 0) }, 1200L)
+        // Primero activamos el modo dividido nativo sobre App 1, luego lanzamos App 2
+        if (performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)) {
+            postStage({ launchSecondApp(before) }, 500L)
+        } else {
+            launchSecondApp(before)
+        }
+    }
+
+    private fun launchSecondApp(before: Int) {
+        val intent2 = pendingSplitIntent2 ?: return
+        try {
+            startActivity(intent2)
+        } catch (e: Exception) {
+            Log.e(TAG, "Etapa 2 falló", e)
+            clearPendingSplit()
+            return
+        }
+        postStage({ verifySplit(before, 0) }, 1000L)
     }
 
     private fun verifySplit(before: Int, attempt: Int) {
+        if (waitingDoubleApp || splitStage != 2) return
         val now = countAppWindows()
-        Log.i(TAG, "Etapa 2 verificación #$attempt: ventanas = $now (antes $before)")
         when {
             now > before -> {
-                Log.i(TAG, "SPLIT OK")
                 clearPendingSplit()
-                toast("Split listo ✓")
             }
             attempt < 2 -> postStage({ verifySplit(before, attempt + 1) }, 500L)
             else -> {
-                Log.w(TAG, "Adyacente no dividió -> toggle")
-                toggleThenRecents()
+                if (performGlobalAction(GLOBAL_ACTION_RECENTS)) {
+                    postStage({ automateSplitFromRecents(0) }, 800L)
+                } else {
+                    clearPendingSplit()
+                }
             }
-        }
-    }
-
-    private fun toggleThenRecents() {
-        if (performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)) {
-            postStage({ launchAdjacentFinal() }, 500L)
-        } else {
-            performGlobalAction(GLOBAL_ACTION_RECENTS)
-            postStage({ automateSplitFromRecents(0) }, 900L)
         }
     }
 
     private fun launchAdjacentFinal() {
         val intent2 = pendingSplitIntent2 ?: return
-        clearPendingSplit()
         try { startActivity(intent2) } catch (_: Exception) {}
+        if (!waitingDoubleApp) clearPendingSplit()
     }
 
     private fun splitViaRecents(): Boolean {
         if (!performGlobalAction(GLOBAL_ACTION_RECENTS)) return false
-        postStage({ automateSplitFromRecents(0) }, 900L)
+        postStage({ automateSplitFromRecents(0) }, 850L)
         return true
     }
 
     private fun automateSplitFromRecents(attempt: Int) {
+        if (waitingDoubleApp) return
         val root = rootInActiveWindow
-        if (attempt == 0 && root != null) dumpTree(root)
         if (root != null) {
             if (clickNodeContaining(root, SPLIT_KEYS)) {
-                postStage({ launchAdjacentFinal() }, 700L)
+                postStage({ launchAdjacentFinal() }, 650L)
                 return
             }
             if (attempt == 0 && clickFirstCard(root)) {
-                postStage({ automateSplitFromRecents(1) }, 600L)
+                postStage({ automateSplitFromRecents(1) }, 550L)
                 return
             }
         }
@@ -271,20 +269,6 @@ class ZeroLagAccessibilityService : AccessibilityService() {
         var n = 0
         for (w in windows) if (w.type == AccessibilityWindowInfo.TYPE_APPLICATION) n++
         return n
-    }
-
-    private fun dumpTree(root: AccessibilityNodeInfo) {
-        val bounds = Rect()
-        val stack = ArrayDeque<AccessibilityNodeInfo>()
-        stack.addLast(root)
-        var count = 0
-        while (stack.isNotEmpty() && count < 80) {
-            val node = stack.removeLast()
-            node.getBoundsInScreen(bounds)
-            Log.i(TAG, "nodo: cls=${node.className} txt=${node.text} desc=${node.contentDescription} click=${node.isClickable} bounds=$bounds")
-            count++
-            for (i in 0 until node.childCount) node.getChild(i)?.let { stack.addLast(it) }
-        }
     }
 
     private fun clickFirstCard(root: AccessibilityNodeInfo): Boolean {
@@ -331,20 +315,25 @@ class ZeroLagAccessibilityService : AccessibilityService() {
         return false
     }
 
-    private fun toast(msg: String) { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
+    private fun toast(msg: String) { Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
+
+    private fun cancelStageTimer() {
+        stageRunnable?.let { mainHandler.removeCallbacks(it) }
+        stageRunnable = null
+    }
 
     private fun postStage(r: Runnable, delay: Long) {
-        stageRunnable?.let { mainHandler.removeCallbacks(it) }
+        cancelStageTimer()
         stageRunnable = r
         mainHandler.postDelayed(r, delay)
     }
 
     private fun clearPendingSplit() {
-        stageRunnable?.let { mainHandler.removeCallbacks(it) }
-        stageRunnable = null
+        cancelStageTimer()
         pendingSplitPkg1 = null
         pendingSplitIntent2 = null
-        doubleAppDetected = false
+        splitStage = 0
+        waitingDoubleApp = false
     }
 
     companion object {
