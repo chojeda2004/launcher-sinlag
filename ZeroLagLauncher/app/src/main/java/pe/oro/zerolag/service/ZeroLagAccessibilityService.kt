@@ -1,6 +1,7 @@
 package pe.oro.zerolag.service
 
 import android.accessibilityservice.AccessibilityService
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Rect
@@ -33,7 +34,6 @@ class ZeroLagAccessibilityService : AccessibilityService() {
     var lastForegroundPkg: String? = null
         private set
 
-    // --- Split por etapas ---
     private var pendingSplitPkg1: String? = null
     private var pendingSplitIntent2: Intent? = null
     private var stageRunnable: Runnable? = null
@@ -114,7 +114,7 @@ class ZeroLagAccessibilityService : AccessibilityService() {
     }
 
     // =========================================================================
-    // SPLIT MANUAL (pestaña lateral): toggle -> Recientes
+    // SPLIT MANUAL (pestaña lateral)
     // =========================================================================
     fun triggerSplitScreen(): Boolean {
         val fg = lastForegroundPkg
@@ -132,14 +132,11 @@ class ZeroLagAccessibilityService : AccessibilityService() {
     }
 
     // =========================================================================
-    // SPLIT AUTOMÁTICO (home: mantener app -> elegir app 2)
-    // Etapa 1: abrir app 1 y esperar primer plano
-    // Etapa 2: lanzamiento ADYACENTE directo + verificación por ventanas
-    // Etapa 3: toggle | Etapa 4: Recientes con volcado de árbol
+    // SPLIT AUTOMÁTICO con componente explícito (sin diálogo "abrir con…")
     // =========================================================================
-    fun launchSplitPairAutomatic(pkg1: String, pkg2: String) {
-        val intent1 = packageManager.getLaunchIntentForPackage(pkg1) ?: return
-        val intent2 = packageManager.getLaunchIntentForPackage(pkg2) ?: return
+    fun launchSplitPairAutomatic(pkg1: String, act1: String, pkg2: String, act2: String) {
+        val intent1 = launchIntentFor(pkg1, act1) ?: return
+        val intent2 = launchIntentFor(pkg2, act2) ?: return
         intent1.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         intent2.addFlags(
             Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -151,12 +148,26 @@ class ZeroLagAccessibilityService : AccessibilityService() {
             pendingSplitPkg1 = pkg1
             pendingSplitIntent2 = intent2
             startActivity(intent1)
-            Log.i(TAG, "Etapa 1: abriendo $pkg1, espero primer plano")
+            Log.i(TAG, "Etapa 1: abriendo $pkg1/$act1, espero primer plano")
             postStage({ waitForeground(0) }, 250L)
         } catch (e: Exception) {
             Log.e(TAG, "Etapa 1 falló", e)
             clearPendingSplit()
             toast("No se pudo abrir la primera app")
+        }
+    }
+
+    /**
+     * Componente explícito = cero ResolverActivity = cero diálogo "abrir con".
+     * Si no tenemos la actividad guardada (pares viejos), cae al intent normal.
+     */
+    private fun launchIntentFor(pkg: String, act: String): Intent? {
+        return if (act.isNotBlank()) {
+            Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .setComponent(ComponentName(pkg, act))
+        } else {
+            packageManager.getLaunchIntentForPackage(pkg)
         }
     }
 
@@ -249,7 +260,7 @@ class ZeroLagAccessibilityService : AccessibilityService() {
         if (attempt < 4) {
             postStage({ automateSplitFromRecents(attempt + 1) }, 500L)
         } else {
-            Log.e(TAG, "Recientes: sin botón de split; volcado arriba muestra qué hay")
+            Log.e(TAG, "Recientes: sin botón de split")
             clearPendingSplit()
             toast("MiFavor no expone split en Recientes (ver logcat)")
         }
@@ -294,7 +305,6 @@ class ZeroLagAccessibilityService : AccessibilityService() {
                 if (bounds.height() >= 250 && bounds.width() >= 150 &&
                     IGNORED_DESCS.none { desc.contains(it) }
                 ) {
-                    Log.i(TAG, "Tarjeta candidata: cls=${node.className} desc=$desc bounds=$bounds")
                     if (node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
                 }
             }
