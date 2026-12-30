@@ -9,7 +9,9 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
+import android.widget.Toast
 import pe.oro.zerolag.data.LauncherPrefs
+import pe.oro.zerolag.util.SubZeroVolume
 import pe.oro.zerolag.util.SystemOptimizer
 
 class ZeroLagAccessibilityService : AccessibilityService() {
@@ -18,8 +20,17 @@ class ZeroLagAccessibilityService : AccessibilityService() {
     private lateinit var audioManager: AudioManager
     private var overlayController: VolumeOverlayController? = null
     private val mainHandler = Handler(Looper.getMainLooper())
+
     @Volatile
     private var isBankingAppForeground = false
+
+    // --- Pantalla dividida guiada por eventos (sin delays ciegos) ---
+    private var pendingSplitPkg1: String? = null
+    private var pendingSplitIntent2: Intent? = null
+    private val splitFallbackRunnable = Runnable {
+        // Si la app 1 ya estaba al frente y no llegó evento, intentamos igual.
+        if (pendingSplitPkg1 != null) attemptSplitNow()
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -29,19 +40,25 @@ class ZeroLagAccessibilityService : AccessibilityService() {
         overlayController = VolumeOverlayController(this) {
             triggerSplitScreen()
         }
+        if (prefs.isUltraLowEnabled) SubZeroVolume.enable()
         syncOverlayPreferences()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            val pkg = event.packageName?.toString()
-            if (prefs.isBankAutoHideEnabled && SystemOptimizer.isLikelyBankingApp(pkg)) {
-                isBankingAppForeground = true
-                overlayController?.hideAllForBanking()
-            } else if (isBankingAppForeground && pkg != null && pkg != "com.android.systemui") {
-                isBankingAppForeground = false
-                syncOverlayPreferences()
-            }
+        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val pkg = event.packageName?.toString() ?: return
+
+        // App 1 del par ya abrió su ventana -> momento exacto de dividir
+        if (pkg == pendingSplitPkg1) {
+            attemptSplitNow()
+        }
+
+        if (prefs.isBankAutoHideEnabled && SystemOptimizer.isLikelyBankingApp(pkg)) {
+            isBankingAppForeground = true
+            overlayController?.hideAllForBanking()
+        } else if (isBankingAppForeground && pkg != "com.android.systemui") {
+            isBankingAppForeground = false
+            syncOverlayPreferences()
         }
     }
 
@@ -49,6 +66,7 @@ class ZeroLagAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         super.onDestroy()
+        clearPendingSplit()
         overlayController?.destroy()
         overlayController = null
         instance = null
@@ -58,6 +76,12 @@ class ZeroLagAccessibilityService : AccessibilityService() {
         if (event == null) return super.onKeyEvent(event)
         val keyCode = event.keyCode
         if (keyCode != KeyEvent.KEYCODE_VOLUME_UP && keyCode != KeyEvent.KEYCODE_VOLUME_DOWN) {
+            return super.onKeyEvent(event)
+        }
+        // En llamadas (normales o VoIP) el volumen es del auricular: dejar pasar al sistema
+        if (audioManager.mode == AudioManager.MODE_IN_CALL ||
+            audioManager.mode == AudioManager.MODE_IN_COMMUNICATION
+        ) {
             return super.onKeyEvent(event)
         }
         if (!prefs.isCustomVolumeEnabled || isBankingAppForeground || !Settings.canDrawOverlays(this)) {
@@ -86,7 +110,11 @@ class ZeroLagAccessibilityService : AccessibilityService() {
     }
 
     fun triggerSplitScreen(): Boolean {
-        return performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
+        val ok = performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
+        if (!ok) {
+            Toast.makeText(this, "Tu sistema no permitió dividir pantalla aquí", Toast.LENGTH_SHORT).show()
+        }
+        return ok
     }
 
     fun expandNotifications(): Boolean {
@@ -103,18 +131,40 @@ class ZeroLagAccessibilityService : AccessibilityService() {
                 Intent.FLAG_ACTIVITY_MULTIPLE_TASK
         )
         try {
+            clearPendingSplit()
+            pendingSplitPkg1 = pkg1
+            pendingSplitIntent2 = intent2
             startActivity(intent1)
-            mainHandler.postDelayed({
-                performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
-                mainHandler.postDelayed({
-                    try {
-                        startActivity(intent2)
-                    } catch (_: Exception) {
-                    }
-                }, 480L)
-            }, 380L)
+            // Red de seguridad: si no llega el evento en 1.2 s, intentar igual
+            mainHandler.postDelayed(splitFallbackRunnable, 1200L)
         } catch (_: Exception) {
+            clearPendingSplit()
+            Toast.makeText(this, "No se pudo abrir la primera app", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private fun attemptSplitNow() {
+        val intent2 = pendingSplitIntent2 ?: return
+        clearPendingSplit()
+        val ok = performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
+        if (!ok) {
+            Toast.makeText(this, "Tu sistema no permitió dividir pantalla", Toast.LENGTH_SHORT).show()
+            return
+        }
+        // Pequeña espera a que el sistema entre en modo dividido, luego app 2 al lado
+        mainHandler.postDelayed({
+            try {
+                startActivity(intent2)
+            } catch (_: Exception) {
+                Toast.makeText(this, "No se pudo abrir la segunda app al lado", Toast.LENGTH_SHORT).show()
+            }
+        }, 300L)
+    }
+
+    private fun clearPendingSplit() {
+        mainHandler.removeCallbacks(splitFallbackRunnable)
+        pendingSplitPkg1 = null
+        pendingSplitIntent2 = null
     }
 
     companion object {
