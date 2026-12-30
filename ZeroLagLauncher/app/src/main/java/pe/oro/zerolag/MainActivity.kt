@@ -58,7 +58,7 @@ class MainActivity : AppCompatActivity() {
 
     private var allApps: List<AppEntry> = emptyList()
     private var currentScreen: Screen = Screen.DESKTOP
-    private var splitFirstPkg: String? = null
+    private var splitFirstApp: AppEntry? = null
 
     private lateinit var panelDesktop: View
     private lateinit var panelDrawer: View
@@ -118,7 +118,7 @@ class MainActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (splitFirstPkg != null) {
+                if (splitFirstApp != null) {
                     cancelSplitPick()
                 } else if (currentScreen != Screen.DESKTOP) {
                     showScreen(Screen.DESKTOP)
@@ -203,7 +203,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupDesktopAndDrawer() {
-        // Android puro: mantener presionado el fondo del escritorio abre Ajustes
         panelDesktop.isLongClickable = true
         panelDesktop.setOnLongClickListener { showScreen(Screen.CONTROL); true }
 
@@ -225,11 +224,11 @@ class MainActivity : AppCompatActivity() {
 
         drawerAdapter = AppGridAdapter(packageManager, iconCache, bgExecutor,
             onClick = { app ->
-                val first = splitFirstPkg
+                val first = splitFirstApp
                 if (first != null) {
                     cancelSplitPick()
                     showScreen(Screen.DESKTOP)
-                    launchPairInSplit(first, app.packageName)
+                    launchPairInSplit(first.packageName, first.activityName, app.packageName, app.activityName)
                 } else {
                     launchApp(app.packageName)
                     showScreen(Screen.DESKTOP)
@@ -251,7 +250,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun cancelSplitPick() {
-        splitFirstPkg = null
+        splitFirstApp = null
         tvSplitHint.visibility = View.GONE
     }
 
@@ -277,7 +276,7 @@ class MainActivity : AppCompatActivity() {
                         isFavorite = favSet.contains(pkg)
                     )
                 }
-                .distinctBy { it.packageName }
+                .distinctBy { it.packageName + "|" + it.activityName }
                 .sortedBy { it.label.lowercase(Locale.getDefault()) }
             runOnUiThread {
                 allApps = list
@@ -348,7 +347,7 @@ class MainActivity : AppCompatActivity() {
                         updateDesktopAndDrawer()
                     }
                     1 -> {
-                        splitFirstPkg = app.packageName
+                        splitFirstApp = app
                         tvSplitHint.text = "Dividir «${app.label}» + … toca la segunda app (toca aquí para cancelar)"
                         tvSplitHint.visibility = View.VISIBLE
                         showScreen(Screen.DRAWER)
@@ -370,7 +369,7 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         }
         findViewById<View>(R.id.btnGrantAccessibility).setOnClickListener {
-            Toast.makeText(this, "Si sale gris: Ajustes > Apps > ZeroLag > menú ⋮ > Permitir ajustes restringidos", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Si sale gris: usa los comandos ADB de siempre", Toast.LENGTH_LONG).show()
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
 
@@ -405,7 +404,7 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Elige 2 apps primero", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            launchPairInSplit(a1.packageName, a2.packageName)
+            launchPairInSplit(a1.packageName, a1.activityName, a2.packageName, a2.activityName)
         }
         findViewById<View>(R.id.btnSaveSplitPair).setOnClickListener {
             val a1 = selectedSplitApp1
@@ -414,7 +413,13 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Elige 2 apps para guardar", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            prefs.saveSplitPair(SplitPair("${a1.packageName}_${a2.packageName}", a1.packageName, a1.label, a2.packageName, a2.label))
+            prefs.saveSplitPair(
+                SplitPair(
+                    "${a1.packageName}_${a1.activityName}_${a2.packageName}_${a2.activityName}",
+                    a1.packageName, a1.label, a2.packageName, a2.label,
+                    a1.activityName, a2.activityName
+                )
+            )
             renderSavedPairs()
             Toast.makeText(this, "Par guardado", Toast.LENGTH_SHORT).show()
         }
@@ -547,10 +552,10 @@ class MainActivity : AppCompatActivity() {
         containerVolumeChannels.addView(switch, 0)
     }
 
-    private fun launchPairInSplit(pkg1: String, pkg2: String) {
+    private fun launchPairInSplit(pkg1: String, act1: String, pkg2: String, act2: String) {
         val svc = ZeroLagAccessibilityService.instance
         if (svc != null) {
-            svc.launchSplitPairAutomatic(pkg1, pkg2)
+            svc.launchSplitPairAutomatic(pkg1, act1, pkg2, act2)
         } else {
             Toast.makeText(this, "Activa Accesibilidad (Ajustes de ZeroLag) para dividir", Toast.LENGTH_LONG).show()
         }
@@ -577,7 +582,9 @@ class MainActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply { topMargin = dp(8) }
-                setOnClickListener { launchPairInSplit(pair.app1Pkg, pair.app2Pkg) }
+                setOnClickListener {
+                    launchPairInSplit(pair.app1Pkg, pair.app1Act, pair.app2Pkg, pair.app2Act)
+                }
                 setOnLongClickListener { prefs.removeSplitPair(pair.id); renderSavedPairs(); true }
             }
             containerSavedPairs.addView(tv)
@@ -646,7 +653,7 @@ class MainActivity : AppCompatActivity() {
         tvPermStatus.text = buildString {
             appendLine(if (homeOk) "✓ Launcher predeterminado" else "✗ Launcher predeterminado (botón de abajo)")
             appendLine(if (overlayOk) "✓ Superposición (barra flotante)" else "✗ Superposición (botón izquierdo)")
-            append(if (accOk) "✓ Accesibilidad (barra propia + dividir)" else "✗ Accesibilidad (botón derecho) — SIN ESTO sale la barra de MyOS")
+            append(if (accOk) "✓ Accesibilidad (barra propia + dividir)" else "✗ Accesibilidad (botón derecho)")
         }
     }
 
