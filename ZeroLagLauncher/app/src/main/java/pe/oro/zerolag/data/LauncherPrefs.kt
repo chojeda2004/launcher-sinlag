@@ -43,7 +43,11 @@ class LauncherPrefs(context: Context) {
         val raw = prefs.getStringSet(KEY_SPLIT_PAIRS, emptySet()) ?: emptySet()
         return raw.mapNotNull { entry ->
             val parts = entry.split("|")
-            if (parts.size == 5) SplitPair(parts[0], parts[1], parts[2], parts[3], parts[4]) else null
+            when (parts.size) {
+                7 -> SplitPair(parts[0], parts[1], parts[2], parts[3], parts[4], parts[5], parts[6])
+                5 -> SplitPair(parts[0], parts[1], parts[2], parts[3], parts[4])
+                else -> null
+            }
         }.sortedBy { it.app1Label.lowercase() }
     }
 
@@ -54,7 +58,9 @@ class LauncherPrefs(context: Context) {
             pair.app1Pkg,
             pair.app1Label.replace("|", " "),
             pair.app2Pkg,
-            pair.app2Label.replace("|", " ")
+            pair.app2Label.replace("|", " "),
+            pair.app1Act.replace("|", " "),
+            pair.app2Act.replace("|", " ")
         ).joinToString("|")
         current.add(encoded)
         prefs.edit().putStringSet(KEY_SPLIT_PAIRS, current).apply()
