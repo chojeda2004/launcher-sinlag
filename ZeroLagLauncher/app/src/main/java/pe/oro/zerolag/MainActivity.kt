@@ -357,6 +357,7 @@ class MainActivity : AppCompatActivity() {
                     })
                     3 -> startActivity(Intent(Intent.ACTION_DELETE).apply {
                         data = Uri.parse("package:${app.packageName}")
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     })
                 }
             }
