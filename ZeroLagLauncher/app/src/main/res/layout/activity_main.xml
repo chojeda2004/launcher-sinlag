@@ -1,210 +1,138 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/rootContainer"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@color/bg_scrim"
-    android:fitsSystemWindows="true">
+    android:layout_height="match_parent">
 
-    <!-- 1. ESCRITORIO ESTILO NOVA LAUNCHER (WALLPAPER REAL + GRILLA + DOCK) -->
-    <LinearLayout
+    <!-- ESCRITORIO -->
+    <FrameLayout
         android:id="@+id/panelDesktop"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:paddingHorizontal="16dp"
-        android:paddingTop="18dp"
-        android:paddingBottom="12dp">
+        android:layout_height="match_parent">
 
-        <!-- Cabecera minimalista sobre el wallpaper -->
-        <LinearLayout
-            android:layout_width="match_parent"
+        <TextView
+            android:id="@+id/tvGlance"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:layout_marginStart="20dp"
+            android:layout_marginTop="52dp"
+            android:textColor="@color/text_primary"
+            android:textSize="14sp" />
 
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-
-                <TextClock
-                    android:id="@+id/tvClock"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:format12Hour="hh:mm a"
-                    android:format24Hour="HH:mm"
-                    android:shadowColor="#AA000000"
-                    android:shadowDy="2"
-                    android:shadowRadius="4"
-                    android:textColor="@color/text_primary"
-                    android:textSize="44sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvDateStatus"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:shadowColor="#AA000000"
-                    android:shadowDy="1"
-                    android:shadowRadius="3"
-                    android:text="Cargando..."
-                    android:textColor="@color/text_secondary"
-                    android:textSize="13sp" />
-            </LinearLayout>
-
-            <!-- Botón de acceso rápido al Centro de Control / Turbo -->
-            <TextView
-                android:id="@+id/btnOpenControlCenter"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_chip_accent"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="8dp"
-                android:text="Control ⚡"
-                android:textColor="@color/accent_cyan"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <!-- Barra rápida de acciones (Volumen / Dividir / Optimizar) -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/btnQuickVolHud"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:background="@drawable/bg_chip"
-                android:gravity="center"
-                android:paddingVertical="9dp"
-                android:text="Volumen Mín"
-                android:textColor="@color/text_primary"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/btnQuickSplit"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_chip"
-                android:gravity="center"
-                android:paddingVertical="9dp"
-                android:text="Dividir Pantalla"
-                android:textColor="@color/accent_cyan"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/btnQuickRamBoost"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_chip"
-                android:gravity="center"
-                android:paddingVertical="9dp"
-                android:text="Limpiar RAM"
-                android:textColor="@color/accent_green"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <!-- Cuadrícula de Apps en el Escritorio (4 columnas estilo Nova) -->
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rvDesktopGrid"
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_marginTop="16dp"
-            android:layout_weight="1"
+            android:layout_height="match_parent"
+            android:layout_marginHorizontal="8dp"
+            android:layout_marginTop="100dp"
+            android:layout_marginBottom="150dp"
+            android:clipToPadding="false"
             android:overScrollMode="never" />
 
-        <!-- Indicador de gesto hacia arriba -->
-        <TextView
-            android:id="@+id/tvSwipeHint"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginBottom="8dp"
-            android:text="▲ Desliza arriba para ver todas las apps"
-            android:textColor="@color/text_secondary"
-            android:textSize="11sp" />
-
-        <!-- Dock inferior estilo Nova Launcher -->
         <LinearLayout
-            android:id="@+id/dockContainer"
             android:layout_width="match_parent"
-            android:layout_height="68dp"
-            android:background="@drawable/bg_dock"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingHorizontal="10dp" />
-    </LinearLayout>
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginBottom="14dp"
+            android:orientation="vertical">
 
-    <!-- 2. CAJÓN DE APPS (SE ABRE DESLIZANDO ARRIBA O TOCANDO EL BOTÓN CENTRAL DEL DOCK) -->
+            <LinearLayout
+                android:id="@+id/dockContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_dock"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="10dp" />
+
+            <TextView
+                android:id="@+id/btnSearchPill"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_search"
+                android:gravity="center"
+                android:padding="12dp"
+                android:text="Buscar apps"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- CAJÓN DE APPS -->
     <LinearLayout
         android:id="@+id/panelDrawer"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:background="@color/bg_drawer"
         android:orientation="vertical"
-        android:paddingHorizontal="16dp"
-        android:paddingTop="14dp"
-        android:paddingBottom="10dp"
+        android:padding="16dp"
         android:visibility="gone">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:layout_marginBottom="10dp">
+            android:orientation="horizontal">
 
             <EditText
                 android:id="@+id/etSearch"
                 android:layout_width="0dp"
-                android:layout_height="44dp"
+                android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:background="@drawable/bg_search"
-                android:hint="@string/search_hint"
-                android:imeOptions="actionSearch"
+                android:hint="Buscar apps…"
+                android:importantForAutofill="no"
                 android:inputType="text"
                 android:maxLines="1"
-                android:paddingHorizontal="14dp"
+                android:padding="12dp"
                 android:textColor="@color/text_primary"
                 android:textColorHint="@color/text_secondary"
                 android:textSize="14sp" />
 
             <TextView
+                android:id="@+id/btnOpenControl"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:padding="8dp"
+                android:text="⚙"
+                android:textColor="@color/text_secondary"
+                android:textSize="20sp" />
+
+            <TextView
                 android:id="@+id/btnCloseDrawer"
                 android:layout_width="wrap_content"
-                android:layout_height="44dp"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/bg_chip"
-                android:gravity="center"
-                android:paddingHorizontal="14dp"
-                android:text="Cerrar"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:padding="8dp"
+                android:text="✕"
                 android:textColor="@color/text_secondary"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:textSize="16sp" />
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvSplitHint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_chip"
+            android:padding="10dp"
+            android:textColor="@color/accent_cyan"
+            android:textSize="13sp"
+            android:visibility="gone" />
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rvAllApps"
             android:layout_width="match_parent"
             android:layout_height="0dp"
+            android:layout_marginTop="12dp"
             android:layout_weight="1"
+            android:clipToPadding="false"
             android:overScrollMode="never" />
     </LinearLayout>
 
-    <!-- 3. CENTRO DE CONTROL CAMINO A (ACCESIBILIDAD, OVERLAY, PARES DIVIDIDOS, VOLUMEN, TURBO) -->
+    <!-- AJUSTES -->
     <ScrollView
         android:id="@+id/panelControl"
         android:layout_width="match_parent"
@@ -230,7 +158,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="ZeroLag Control Total"
+                    android:text="Ajustes"
                     android:textColor="@color/text_primary"
                     android:textSize="20sp"
                     android:textStyle="bold" />
@@ -240,19 +168,17 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:background="@drawable/bg_chip"
-                    android:paddingHorizontal="12dp"
-                    android:paddingVertical="7dp"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="8dp"
                     android:text="Volver"
                     android:textColor="@color/text_primary"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
+                    android:textSize="12sp" />
             </LinearLayout>
 
-            <!-- PERMISOS CAMINO A (ACCESIBILIDAD + OVERLAY) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
+                android:layout_marginTop="12dp"
                 android:background="@drawable/bg_card"
                 android:orientation="vertical"
                 android:padding="14dp">
@@ -260,9 +186,9 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Permisos del Sistema (Camino A)"
+                    android:text="Permisos"
                     android:textColor="@color/accent_cyan"
-                    android:textSize="14sp"
+                    android:textSize="13sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -271,7 +197,6 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:lineSpacingExtra="2dp"
-                    android:text="Verificando estado..."
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
 
@@ -289,10 +214,9 @@
                         android:background="@drawable/bg_chip_accent"
                         android:gravity="center"
                         android:padding="10dp"
-                        android:text="1. Superposición"
+                        android:text="Superposición"
                         android:textColor="@color/accent_cyan"
-                        android:textSize="12sp"
-                        android:textStyle="bold" />
+                        android:textSize="12sp" />
 
                     <TextView
                         android:id="@+id/btnGrantAccessibility"
@@ -303,72 +227,24 @@
                         android:background="@drawable/bg_chip_accent"
                         android:gravity="center"
                         android:padding="10dp"
-                        android:text="2. Accesibilidad"
+                        android:text="Accesibilidad"
                         android:textColor="@color/accent_cyan"
-                        android:textSize="12sp"
-                        android:textStyle="bold" />
+                        android:textSize="12sp" />
                 </LinearLayout>
 
-                <!-- Interruptores de Camino A -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="Reemplazar barra física de volumen"
-                        android:textColor="@color/text_primary"
-                        android:textSize="13sp" />
-                    <androidx.appcompat.widget.SwitchCompat
-                        android:id="@+id/switchCustomVolume"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content" />
-                </LinearLayout>
-
-                <LinearLayout
+                <TextView
+                    android:id="@+id/btnSetDefaultHome"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="Pestaña lateral (tocar=Volumen, mantener=Dividir)"
-                        android:textColor="@color/text_primary"
-                        android:textSize="13sp" />
-                    <androidx.appcompat.widget.SwitchCompat
-                        android:id="@+id/switchEdgeHandle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="Auto-ocultar superposición en apps bancarias"
-                        android:textColor="@color/accent_green"
-                        android:textSize="13sp" />
-                    <androidx.appcompat.widget.SwitchCompat
-                        android:id="@+id/switchBankAutoHide"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content" />
-                </LinearLayout>
+                    android:background="@drawable/bg_chip"
+                    android:gravity="center"
+                    android:padding="10dp"
+                    android:text="Launcher predeterminado"
+                    android:textColor="@color/accent_green"
+                    android:textSize="12sp" />
             </LinearLayout>
 
-            <!-- PANTALLA DIVIDIDA 1-TOQUE (PARES DE APPS) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -380,37 +256,147 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Pantalla Dividida Instantánea (2 Apps)"
+                    android:text="Volumen"
                     android:textColor="@color/accent_cyan"
-                    android:textSize="14sp"
+                    android:textSize="13sp"
                     android:textStyle="bold" />
 
-                <TextView
-                    android:id="@+id/btnPickApp1"
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/switchCustomVolume"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:background="@drawable/bg_chip"
-                    android:padding="10dp"
-                    android:text="App 1: Tocar para elegir"
+                    android:layout_marginTop="8dp"
+                    android:text="Barra de volumen de ZeroLag (teclas físicas)"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp" />
 
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/switchEdgeHandle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Pestaña lateral (tocar: volumen · mantener: dividir)"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp" />
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/switchBankAutoHide"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Ocultar flotantes en apps bancarias"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp" />
+
+                <LinearLayout
+                    android:id="@+id/containerVolumeChannels"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:orientation="vertical" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_card"
+                android:orientation="vertical"
+                android:padding="14dp">
+
                 <TextView
-                    android:id="@+id/btnPickApp2"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Fluidez"
+                    android:textColor="@color/accent_cyan"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btnRunBoost"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_chip_accent"
+                    android:gravity="center"
+                    android:padding="10dp"
+                    android:text="Fluidez 0.5x"
+                    android:textColor="@color/accent_cyan"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/btnOpenDevOptions"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:background="@drawable/bg_chip"
+                    android:gravity="center"
                     android:padding="10dp"
-                    android:text="App 2: Tocar para elegir"
+                    android:text="Opciones de desarrollador"
                     android:textColor="@color/text_primary"
-                    android:textSize="13sp" />
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_card"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Pantalla dividida"
+                    android:textColor="@color/accent_cyan"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Truco: mantén presionada una app y elige Dividir pantalla con otra app."
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/btnPickApp1"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_chip"
+                        android:gravity="center"
+                        android:padding="10dp"
+                        android:text="App 1"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/btnPickApp2"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_chip"
+                        android:gravity="center"
+                        android:padding="10dp"
+                        android:text="App 2"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
                     android:orientation="horizontal">
 
                     <TextView
@@ -421,122 +407,31 @@
                         android:background="@drawable/bg_chip_accent"
                         android:gravity="center"
                         android:padding="10dp"
-                        android:text="Abrir en Dividida Ahora"
+                        android:text="Abrir par"
                         android:textColor="@color/accent_cyan"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
+                        android:textSize="12sp" />
 
                     <TextView
                         android:id="@+id/btnSaveSplitPair"
-                        android:layout_width="wrap_content"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="8dp"
+                        android:layout_weight="1"
                         android:background="@drawable/bg_chip"
-                        android:paddingHorizontal="12dp"
-                        android:paddingVertical="10dp"
-                        android:text="Guardar"
-                        android:textColor="@color/accent_green"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
+                        android:gravity="center"
+                        android:padding="10dp"
+                        android:text="Guardar par"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12sp" />
                 </LinearLayout>
 
                 <LinearLayout
                     android:id="@+id/containerSavedPairs"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
+                    android:layout_marginTop="6dp"
                     android:orientation="vertical" />
             </LinearLayout>
-
-            <!-- CONTROL DE VOLUMEN INTERNO (4 CANALES) -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:background="@drawable/bg_card"
-                android:orientation="vertical"
-                android:padding="14dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Control de Volumen Preciso (Mínimo Real)"
-                    android:textColor="@color/accent_cyan"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <LinearLayout
-                    android:id="@+id/containerVolumeChannels"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:orientation="vertical" />
-            </LinearLayout>
-
-            <!-- TURBO BOOST ZTE BLADE V60 -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:background="@drawable/bg_card"
-                android:orientation="vertical"
-                android:padding="14dp">
-
-                <TextView
-                    android:id="@+id/tvRamStats"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="RAM disponible..."
-                    android:textColor="@color/text_primary"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <ProgressBar
-                    android:id="@+id/progressRam"
-                    style="?android:attr/progressBarStyleHorizontal"
-                    android:layout_width="match_parent"
-                    android:layout_height="8dp"
-                    android:layout_marginTop="8dp"
-                    android:max="100"
-                    android:progressTint="@color/accent_green" />
-
-                <TextView
-                    android:id="@+id/btnRunBoost"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:background="@drawable/bg_chip_accent"
-                    android:gravity="center"
-                    android:padding="10dp"
-                    android:text="OPTIMIZAR MEMORIA AHORA"
-                    android:textColor="@color/accent_cyan"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/btnOpenDevOptions"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:background="@drawable/bg_chip"
-                    android:padding="10dp"
-                    android:text="Opciones de Desarrollador (Animaciones 0.5x / 0x)"
-                    android:textColor="@color/text_primary"
-                    android:textSize="12sp" />
-
-                <TextView
-                    android:id="@+id/btnSetDefaultHome"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:background="@drawable/bg_chip"
-                    android:padding="10dp"
-                    android:text="Establecer ZeroLag como Launcher Predeterminado"
-                    android:textColor="@color/accent_green"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
         </LinearLayout>
     </ScrollView>
 </FrameLayout>
