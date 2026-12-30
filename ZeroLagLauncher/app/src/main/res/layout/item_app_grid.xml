@@ -2,16 +2,15 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:gravity="center_horizontal"
+    android:gravity="center"
     android:orientation="vertical"
-    android:paddingVertical="10dp"
-    android:paddingHorizontal="4dp">
+    android:padding="6dp">
 
     <ImageView
         android:id="@+id/ivAppIcon"
-        android:layout_width="46dp"
-        android:layout_height="46dp"
-        android:contentDescription="App" />
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:contentDescription="@null" />
 
     <TextView
         android:id="@+id/tvAppName"
@@ -21,9 +20,6 @@
         android:ellipsize="end"
         android:gravity="center"
         android:maxLines="1"
-        android:shadowColor="#CC000000"
-        android:shadowDy="1"
-        android:shadowRadius="3"
         android:textColor="@color/text_primary"
-        android:textSize="12sp" />
+        android:textSize="11sp" />
 </LinearLayout>
