@@ -1,16 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg_pure">#090C10</color>
-    <color name="bg_scrim">#7306080C</color>
-    <color name="bg_drawer">#EB090C10</color>
-    <color name="bg_surface">#CC121821</color>
-    <color name="bg_surface_solid">#121821</color>
-    <color name="bg_surface_elevated">#E61A2332</color>
-    <color name="border_subtle">#334155</color>
-    <color name="text_primary">#F8FAFC</color>
-    <color name="text_secondary">#CBD5E1</color>
-    <color name="accent_cyan">#22D3EE</color>
-    <color name="accent_green">#34D399</color>
-    <color name="accent_amber">#FBBF24</color>
-    <color name="accent_red">#F87171</color>
+    <color name="accent_cyan">#A8C7FA</color>
+    <color name="accent_green">#81C995</color>
+    <color name="text_primary">#E3E3E3</color>
+    <color name="text_secondary">#9AA0A6</color>
+    <color name="bg_drawer">#F5121212</color>
+    <color name="surface">#1E1F20</color>
+    <color name="surface_variant">#2D2E31</color>
+    <color name="scrim_dock">#B31E1F20</color>
 </resources>
