@@ -9,10 +9,12 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
 import pe.oro.zerolag.data.LauncherPrefs
 import pe.oro.zerolag.util.SubZeroVolume
 import pe.oro.zerolag.util.SystemOptimizer
+import java.util.ArrayDeque
 
 class ZeroLagAccessibilityService : AccessibilityService() {
 
@@ -24,7 +26,11 @@ class ZeroLagAccessibilityService : AccessibilityService() {
     @Volatile
     private var isBankingAppForeground = false
 
-    // --- Pantalla dividida guiada por eventos (sin delays ciegos) ---
+    @Volatile
+    var lastForegroundPkg: String? = null
+        private set
+
+    // --- Split guiado por eventos ---
     private var pendingSplitPkg1: String? = null
     private var pendingSplitIntent2: Intent? = null
     private val splitFallbackRunnable = Runnable {
@@ -46,8 +52,8 @@ class ZeroLagAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
+        lastForegroundPkg = pkg
 
-        // App 1 del par ya abrió su ventana -> momento exacto de dividir
         if (pkg == pendingSplitPkg1) {
             attemptSplitNow()
         }
@@ -77,7 +83,6 @@ class ZeroLagAccessibilityService : AccessibilityService() {
         if (keyCode != KeyEvent.KEYCODE_VOLUME_UP && keyCode != KeyEvent.KEYCODE_VOLUME_DOWN) {
             return super.onKeyEvent(event)
         }
-        // En llamadas (normales o VoIP) el volumen es del auricular: dejar pasar al sistema
         if (audioManager.mode == AudioManager.MODE_IN_CALL ||
             audioManager.mode == AudioManager.MODE_IN_COMMUNICATION
         ) {
@@ -108,22 +113,25 @@ class ZeroLagAccessibilityService : AccessibilityService() {
         overlayController?.showVolumeHud()
     }
 
-    fun triggerSplitScreen(): Boolean {
-        val ok = performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
-        if (!ok) {
-            // Respaldo: MyOS rechazó el split directo -> abrir Recientes
-            performGlobalAction(GLOBAL_ACTION_RECENTS)
-            Toast.makeText(
-                this,
-                "MyOS bloqueó el split directo. En Recientes: toca el ícono de la app → Pantalla dividida",
-                Toast.LENGTH_LONG
-            ).show()
-        }
-        return ok
-    }
-
     fun expandNotifications(): Boolean {
         return performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+    }
+
+    // =========================================================================
+    // SPLIT
+    // =========================================================================
+    fun triggerSplitScreen(): Boolean {
+        val fg = lastForegroundPkg
+        if (fg == null || fg == packageName || fg == "android") {
+            Toast.makeText(
+                this,
+                "Abre una app primero (Brave, Ajustes, YouTube). El split no funciona desde el escritorio.",
+                Toast.LENGTH_LONG
+            ).show()
+            return false
+        }
+        if (performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)) return true
+        return splitViaRecents()
     }
 
     fun launchSplitPairAutomatic(pkg1: String, pkg2: String) {
@@ -140,7 +148,6 @@ class ZeroLagAccessibilityService : AccessibilityService() {
             pendingSplitPkg1 = pkg1
             pendingSplitIntent2 = intent2
             startActivity(intent1)
-            // Red de seguridad: si no llega el evento en 1.2 s, intentar igual
             mainHandler.postDelayed(splitFallbackRunnable, 1200L)
         } catch (_: Exception) {
             clearPendingSplit()
@@ -151,24 +158,108 @@ class ZeroLagAccessibilityService : AccessibilityService() {
     private fun attemptSplitNow() {
         val intent2 = pendingSplitIntent2 ?: return
         clearPendingSplit()
-        val ok = performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
-        if (!ok) {
-            performGlobalAction(GLOBAL_ACTION_RECENTS)
-            Toast.makeText(
-                this,
-                "MyOS bloqueó el split directo: en Recientes toca el ícono de la app → Pantalla dividida",
-                Toast.LENGTH_LONG
-            ).show()
-            return
+        if (performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)) {
+            mainHandler.postDelayed({ launchAdjacent(intent2) }, 300L)
+        } else if (performGlobalAction(GLOBAL_ACTION_RECENTS)) {
+            mainHandler.postDelayed({ automateSplitFromRecents(0, intent2) }, 800L)
+        } else {
+            toastSplitFail()
         }
-        // Pequeña espera a que el sistema entre en modo dividido, luego app 2 al lado
-        mainHandler.postDelayed({
-            try {
-                startActivity(intent2)
-            } catch (_: Exception) {
-                Toast.makeText(this, "No se pudo abrir la segunda app al lado", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun splitViaRecents(): Boolean {
+        if (!performGlobalAction(GLOBAL_ACTION_RECENTS)) return false
+        mainHandler.postDelayed({ automateSplitFromRecents(0, null) }, 800L)
+        return true
+    }
+
+    /**
+     * Dentro de Recientes: busca y pulsa "Pantalla dividida".
+     * Si no está a la vista, abre el menú de la primera tarjeta y vuelve a buscar.
+     */
+    private fun automateSplitFromRecents(attempt: Int, intent2: Intent?) {
+        val root = rootInActiveWindow
+        if (root != null) {
+            if (clickNodeContaining(root, SPLIT_KEYS)) {
+                if (intent2 != null) mainHandler.postDelayed({ launchAdjacent(intent2) }, 700L)
+                return
             }
-        }, 300L)
+            if (attempt == 0 && clickFirstAppIcon(root)) {
+                mainHandler.postDelayed({ automateSplitFromRecents(1, intent2) }, 600L)
+                return
+            }
+        }
+        if (attempt < 3) {
+            mainHandler.postDelayed({ automateSplitFromRecents(attempt + 1, intent2) }, 500L)
+        } else {
+            toastSplitFail()
+        }
+    }
+
+    private fun launchAdjacent(intent2: Intent) {
+        try {
+            startActivity(intent2)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Split activo, pero no se pudo abrir la app 2 al lado", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun toastSplitFail() {
+        Toast.makeText(
+            this,
+            "No encontré 'Pantalla dividida' en Recientes. Prueba disparándolo DENTRO de una app abierta.",
+            Toast.LENGTH_LONG
+        ).show()
+    }
+
+    // =========================================================================
+    // Utilidades de nodos
+    // =========================================================================
+    private fun clickNodeContaining(root: AccessibilityNodeInfo, keys: List<String>): Boolean {
+        val stack = ArrayDeque<AccessibilityNodeInfo>()
+        stack.addLast(root)
+        while (stack.isNotEmpty()) {
+            val node = stack.removeLast()
+            val text = node.text?.toString()?.lowercase().orEmpty()
+            val desc = node.contentDescription?.toString()?.lowercase().orEmpty()
+            if (keys.any { text.contains(it) || desc.contains(it) }) {
+                if (clickNodeOrParent(node)) return true
+            }
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let { stack.addLast(it) }
+            }
+        }
+        return false
+    }
+
+    private fun clickNodeOrParent(node: AccessibilityNodeInfo): Boolean {
+        var current: AccessibilityNodeInfo? = node
+        while (current != null) {
+            if (current.isClickable) {
+                return current.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            }
+            current = current.parent
+        }
+        return false
+    }
+
+    private fun clickFirstAppIcon(root: AccessibilityNodeInfo): Boolean {
+        val stack = ArrayDeque<AccessibilityNodeInfo>()
+        stack.addLast(root)
+        while (stack.isNotEmpty()) {
+            val node = stack.removeLast()
+            val cls = node.className?.toString().orEmpty()
+            val desc = node.contentDescription?.toString()?.lowercase().orEmpty()
+            if (cls.contains("ImageView") && node.isClickable && desc.isNotEmpty() &&
+                IGNORED_DESCS.none { desc.contains(it) }
+            ) {
+                if (node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+            }
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let { stack.addLast(it) }
+            }
+        }
+        return false
     }
 
     private fun clearPendingSplit() {
@@ -178,6 +269,9 @@ class ZeroLagAccessibilityService : AccessibilityService() {
     }
 
     companion object {
+        private val SPLIT_KEYS = listOf("dividida", "dividir", "split")
+        private val IGNORED_DESCS = listOf("cerrar", "close", "limpiar", "clear", "quitar", "remove")
+
         @Volatile
         var instance: ZeroLagAccessibilityService? = null
             private set
