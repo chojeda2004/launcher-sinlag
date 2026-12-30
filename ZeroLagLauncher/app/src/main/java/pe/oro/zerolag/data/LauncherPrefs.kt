@@ -35,6 +35,10 @@ class LauncherPrefs(context: Context) {
         get() = prefs.getBoolean(KEY_BANK_AUTOHIDE, true)
         set(value) = prefs.edit().putBoolean(KEY_BANK_AUTOHIDE, value).apply()
 
+    var isUltraLowEnabled: Boolean
+        get() = prefs.getBoolean(KEY_ULTRA_LOW, false)
+        set(value) = prefs.edit().putBoolean(KEY_ULTRA_LOW, value).apply()
+
     fun getSplitPairs(): List<SplitPair> {
         val raw = prefs.getStringSet(KEY_SPLIT_PAIRS, emptySet()) ?: emptySet()
         return raw.mapNotNull { entry ->
@@ -68,5 +72,6 @@ class LauncherPrefs(context: Context) {
         private const val KEY_EDGE_HANDLE = "edge_handle"
         private const val KEY_BANK_AUTOHIDE = "bank_autohide"
         private const val KEY_SPLIT_PAIRS = "split_pairs"
+        private const val KEY_ULTRA_LOW = "ultra_low_volume"
     }
 }
