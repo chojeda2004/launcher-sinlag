@@ -3,6 +3,7 @@ package pe.oro.zerolag.service
 import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.content.Intent
+import android.graphics.Rect
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
@@ -11,6 +12,7 @@ import android.util.Log
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.Toast
 import pe.oro.zerolag.data.LauncherPrefs
 import pe.oro.zerolag.util.SubZeroVolume
@@ -31,7 +33,7 @@ class ZeroLagAccessibilityService : AccessibilityService() {
     var lastForegroundPkg: String? = null
         private set
 
-    // --- Estado del split por etapas ---
+    // --- Split por etapas ---
     private var pendingSplitPkg1: String? = null
     private var pendingSplitIntent2: Intent? = null
     private var stageRunnable: Runnable? = null
@@ -112,17 +114,13 @@ class ZeroLagAccessibilityService : AccessibilityService() {
     }
 
     // =========================================================================
-    // SPLIT MANUAL (pestaña lateral / botón): requiere app en primer plano
+    // SPLIT MANUAL (pestaña lateral): toggle -> Recientes
     // =========================================================================
     fun triggerSplitScreen(): Boolean {
         val fg = lastForegroundPkg
         Log.i(TAG, "triggerSplit: fg=$fg")
         if (fg == null || fg == packageName || fg == "android") {
-            Toast.makeText(
-                this,
-                "Abre una app primero (Brave, YouTube). El split no existe desde el escritorio.",
-                Toast.LENGTH_LONG
-            ).show()
+            toast("Abre una app primero (Brave, YouTube). El split no existe desde el escritorio.")
             return false
         }
         if (performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)) {
@@ -134,10 +132,10 @@ class ZeroLagAccessibilityService : AccessibilityService() {
     }
 
     // =========================================================================
-    // SPLIT AUTOMÁTICO (mantener presionada app en el home -> elegir app 2)
-    // Etapa 1: abrir app 1 y ESPERAR a que reporte primer plano
-    // Etapa 2: toggle con reintentos
-    // Etapa 3: app 2 al lado  |  Respaldo: automatizar Recientes
+    // SPLIT AUTOMÁTICO (home: mantener app -> elegir app 2)
+    // Etapa 1: abrir app 1 y esperar primer plano
+    // Etapa 2: lanzamiento ADYACENTE directo + verificación por ventanas
+    // Etapa 3: toggle | Etapa 4: Recientes con volcado de árbol
     // =========================================================================
     fun launchSplitPairAutomatic(pkg1: String, pkg2: String) {
         val intent1 = packageManager.getLaunchIntentForPackage(pkg1) ?: return
@@ -145,8 +143,8 @@ class ZeroLagAccessibilityService : AccessibilityService() {
         intent1.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         intent2.addFlags(
             Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or
-                Intent.FLAG_ACTIVITY_MULTIPLE_TASK
+                Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
+                Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT
         )
         try {
             clearPendingSplit()
@@ -158,7 +156,7 @@ class ZeroLagAccessibilityService : AccessibilityService() {
         } catch (e: Exception) {
             Log.e(TAG, "Etapa 1 falló", e)
             clearPendingSplit()
-            Toast.makeText(this, "No se pudo abrir la primera app", Toast.LENGTH_SHORT).show()
+            toast("No se pudo abrir la primera app")
         }
     }
 
@@ -166,43 +164,60 @@ class ZeroLagAccessibilityService : AccessibilityService() {
         val fg = lastForegroundPkg
         Log.i(TAG, "Etapa 1 chequeo #$attempt: fg=$fg (espero $pendingSplitPkg1)")
         when {
-            fg == pendingSplitPkg1 -> postStage({ toggleWithRetries(0) }, 300L)
+            fg == pendingSplitPkg1 -> postStage({ adjacentLaunch() }, 350L)
             attempt < 8 -> postStage({ waitForeground(attempt + 1) }, 250L)
-            else -> {
-                Log.w(TAG, "Etapa 1: la app 1 no reportó primer plano; intento toggle igual")
-                toggleWithRetries(0)
-            }
+            else -> adjacentLaunch()
         }
     }
 
-    private fun toggleWithRetries(attempt: Int) {
-        val ok = performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
-        Log.i(TAG, "Etapa 2 intento #$attempt: toggle=$ok (fg=${lastForegroundPkg})")
+    private fun adjacentLaunch() {
+        val intent2 = pendingSplitIntent2 ?: return
+        val before = countAppWindows()
+        Log.i(TAG, "Etapa 2: lanzamiento adyacente directo (ventanas app antes: $before)")
+        try {
+            startActivity(intent2)
+        } catch (e: Exception) {
+            Log.e(TAG, "Etapa 2: startActivity falló", e)
+        }
+        postStage({ verifySplit(before, 0) }, 1200L)
+    }
+
+    private fun verifySplit(before: Int, attempt: Int) {
+        val now = countAppWindows()
+        Log.i(TAG, "Etapa 2 verificación #$attempt: ventanas app = $now (antes $before)")
         when {
-            ok -> postStage({ launchAdjacent() }, 500L)
-            attempt < 2 -> postStage({ toggleWithRetries(attempt + 1) }, 400L)
+            now > before -> {
+                Log.i(TAG, "SPLIT OK por lanzamiento adyacente")
+                clearPendingSplit()
+                toast("Split listo ✓")
+            }
+            attempt < 2 -> postStage({ verifySplit(before, attempt + 1) }, 500L)
             else -> {
-                Log.w(TAG, "Etapa 2: MyOS rechazó el toggle -> automatizo Recientes")
-                val opened = performGlobalAction(GLOBAL_ACTION_RECENTS)
-                Log.i(TAG, "Recientes abierto: $opened")
-                postStage({ automateSplitFromRecents(0) }, 900L)
+                Log.w(TAG, "Etapa 2: adyacente no dividió -> pruebo toggle")
+                toggleThenRecents()
             }
         }
     }
 
-    private fun launchAdjacent() {
-        val intent2 = pendingSplitIntent2
-        if (intent2 == null) {
-            Log.w(TAG, "Etapa 3: sin intent2, aborto")
-            return
+    private fun toggleThenRecents() {
+        if (performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)) {
+            Log.i(TAG, "Etapa 3: toggle OK")
+            postStage({ launchAdjacentFinal() }, 500L)
+        } else {
+            Log.w(TAG, "Etapa 3: toggle rechazado -> Recientes")
+            val opened = performGlobalAction(GLOBAL_ACTION_RECENTS)
+            Log.i(TAG, "Etapa 4: Recientes abierto: $opened")
+            postStage({ automateSplitFromRecents(0) }, 900L)
         }
+    }
+
+    private fun launchAdjacentFinal() {
+        val intent2 = pendingSplitIntent2 ?: return
         clearPendingSplit()
         try {
             startActivity(intent2)
-            Log.i(TAG, "Etapa 3: app 2 lanzada al lado")
         } catch (e: Exception) {
-            Log.e(TAG, "Etapa 3 falló", e)
-            Toast.makeText(this, "Split activo, pero la app 2 no abrió al lado", Toast.LENGTH_SHORT).show()
+            Log.e(TAG, "Lanzamiento final falló", e)
         }
     }
 
@@ -215,15 +230,16 @@ class ZeroLagAccessibilityService : AccessibilityService() {
     private fun automateSplitFromRecents(attempt: Int) {
         val root = rootInActiveWindow
         Log.i(TAG, "Recientes escaneo #$attempt: root=${root?.packageName}")
+        if (attempt == 0 && root != null) dumpTree(root)
         if (root != null) {
             if (clickNodeContaining(root, SPLIT_KEYS)) {
-                Log.i(TAG, "Recientes: botón de split pulsado")
-                postStage({ launchAdjacent() }, 700L)
+                Log.i(TAG, "Recientes: botón split pulsado")
+                postStage({ launchAdjacentFinal() }, 700L)
                 return
             }
             if (attempt == 0) {
-                val clicked = clickFirstAppIcon(root)
-                Log.i(TAG, "Recientes: menú de tarjeta pulsado: $clicked")
+                val clicked = clickFirstCard(root)
+                Log.i(TAG, "Recientes: clic en tarjeta: $clicked")
                 if (clicked) {
                     postStage({ automateSplitFromRecents(1) }, 600L)
                     return
@@ -233,25 +249,62 @@ class ZeroLagAccessibilityService : AccessibilityService() {
         if (attempt < 4) {
             postStage({ automateSplitFromRecents(attempt + 1) }, 500L)
         } else {
-            Log.e(TAG, "Recientes: no encontré el botón de split, me rindo")
+            Log.e(TAG, "Recientes: sin botón de split; volcado arriba muestra qué hay")
             clearPendingSplit()
-            Toast.makeText(
-                this,
-                "MyOS no mostró 'Pantalla dividida' en Recientes",
-                Toast.LENGTH_LONG
-            ).show()
+            toast("MiFavor no expone split en Recientes (ver logcat)")
         }
     }
 
-    private fun postStage(r: Runnable, delay: Long) {
-        stageRunnable?.let { mainHandler.removeCallbacks(it) }
-        stageRunnable = r
-        mainHandler.postDelayed(r, delay)
+    private fun countAppWindows(): Int {
+        var n = 0
+        for (w in windows) {
+            if (w.type == AccessibilityWindowInfo.TYPE_APPLICATION) n++
+        }
+        return n
     }
 
-    // =========================================================================
-    // Utilidades de nodos
-    // =========================================================================
+    private fun dumpTree(root: AccessibilityNodeInfo) {
+        val bounds = Rect()
+        val stack = ArrayDeque<AccessibilityNodeInfo>()
+        stack.addLast(root)
+        var count = 0
+        while (stack.isNotEmpty() && count < 80) {
+            val node = stack.removeLast()
+            node.getBoundsInScreen(bounds)
+            Log.i(
+                TAG,
+                "nodo: cls=${node.className} txt=${node.text} desc=${node.contentDescription} click=${node.isClickable} bounds=$bounds"
+            )
+            count++
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let { stack.addLast(it) }
+            }
+        }
+    }
+
+    private fun clickFirstCard(root: AccessibilityNodeInfo): Boolean {
+        val bounds = Rect()
+        val stack = ArrayDeque<AccessibilityNodeInfo>()
+        stack.addLast(root)
+        while (stack.isNotEmpty()) {
+            val node = stack.removeLast()
+            if (node.isClickable) {
+                node.getBoundsInScreen(bounds)
+                val desc = node.contentDescription?.toString()?.lowercase().orEmpty()
+                if (bounds.height() >= 250 && bounds.width() >= 150 &&
+                    IGNORED_DESCS.none { desc.contains(it) }
+                ) {
+                    Log.i(TAG, "Tarjeta candidata: cls=${node.className} desc=$desc bounds=$bounds")
+                    if (node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+                }
+            }
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let { stack.addLast(it) }
+            }
+        }
+        return false
+    }
+
     private fun clickNodeContaining(root: AccessibilityNodeInfo, keys: List<String>): Boolean {
         val stack = ArrayDeque<AccessibilityNodeInfo>()
         stack.addLast(root)
@@ -280,23 +333,14 @@ class ZeroLagAccessibilityService : AccessibilityService() {
         return false
     }
 
-    private fun clickFirstAppIcon(root: AccessibilityNodeInfo): Boolean {
-        val stack = ArrayDeque<AccessibilityNodeInfo>()
-        stack.addLast(root)
-        while (stack.isNotEmpty()) {
-            val node = stack.removeLast()
-            val cls = node.className?.toString().orEmpty()
-            val desc = node.contentDescription?.toString()?.lowercase().orEmpty()
-            if (cls.contains("ImageView") && node.isClickable && desc.isNotEmpty() &&
-                IGNORED_DESCS.none { desc.contains(it) }
-            ) {
-                if (node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
-            }
-            for (i in 0 until node.childCount) {
-                node.getChild(i)?.let { stack.addLast(it) }
-            }
-        }
-        return false
+    private fun toast(msg: String) {
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+    }
+
+    private fun postStage(r: Runnable, delay: Long) {
+        stageRunnable?.let { mainHandler.removeCallbacks(it) }
+        stageRunnable = r
+        mainHandler.postDelayed(r, delay)
     }
 
     private fun clearPendingSplit() {
